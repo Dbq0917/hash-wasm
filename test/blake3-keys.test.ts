@@ -28,6 +28,14 @@ test("simple keys", async () => {
 	);
 });
 
+test("keyed hasher can be reused after digest", async () => {
+	const hash = await createBLAKE3(256, KEY);
+	hash.update("a");
+	const first = hash.digest();
+	hash.update("a");
+	expect(hash.digest()).toBe(first);
+});
+
 test("unicode keys", async () => {
 	expect(await blake3("a", 128, "01234567890123456789012345678912")).toBe(
 		"d67ca39b701518f364e498ba58767017",

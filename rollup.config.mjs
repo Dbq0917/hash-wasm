@@ -51,6 +51,7 @@ const LICENSE_CONFIG = {
 
 const MAIN_BUNDLE_CONFIG = {
   input: "lib/index.ts",
+  external: [/^node:/],
   output: [
     {
       file: "dist/index.umd.js",
@@ -67,6 +68,7 @@ const MAIN_BUNDLE_CONFIG = {
 
 const MINIFIED_MAIN_BUNDLE_CONFIG = {
   input: "lib/index.ts",
+  external: [/^node:/],
   output: [
     {
       file: "dist/index.umd.min.js",

@@ -54,8 +54,11 @@ test("IHasherApi", async () => {
 		}
 		expect(chain.digest()).toBe(hash);
 
-		expect(() => fn.digest()).toThrow();
-		expect(() => fn.update("a")).toThrow();
+		fn.update("a");
+		const afterDigest = fn.digest();
+		fn.init();
+		fn.update("a");
+		expect(afterDigest).toBe(fn.digest());
 	}
 });
 

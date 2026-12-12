@@ -51,7 +51,12 @@ function calculateHmac(hasher: IHasher, key: IDataType): IHasher {
 			hasher.init();
 			hasher.update(opad);
 			hasher.update(uintArr);
-			return hasher.digest(outputType);
+			const result = hasher.digest(outputType);
+			// Leave the inner hasher ready for another message with the same key,
+			// so update() can be called again without a manual init().
+			hasher.init();
+			hasher.update(keyBuffer);
+			return result;
 			// biome-ignore lint/suspicious/noExplicitAny: Conflict with IHasher type
 		}) as any,
 		save: () => {

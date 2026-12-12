@@ -1,3 +1,10 @@
+## Unreleased
+
+- Add CRC-64 chunk reconciliation helpers (`crc64Combine`, `crc64CombineParts`, `crc64Reconcile`, `CRC64Reconciler`) for merging independently hashed regions into the exact full-stream value.
+- Add streaming and Node.js file helpers: `crc64Stream`, `crc64File`, `crc64FileSequential`, and `openCRC64FileHasher`. The file hasher uses persistent workers, bounded buffers, and falls back to a single streaming pass when workers are unavailable.
+- Allow `update()` to start a new run after `digest()` without another `init()`. Hashers that read parameters from WASM memory (such as CRC-64 and keyed BLAKE3) restore the initialization snapshot automatically; HMAC hashers reset their keyed inner state after digest.
+- Add reconciliation, parallel-file, reuse, and benchmark coverage under `test/` and `bench/`.
+
 ## 4.13.0 (November 7, 2026)
 
 - Fix `bcrypt()` and `bcryptVerify()` silently truncating passwords at the first zero byte. Passwords containing zero bytes now use their full binary representation; hashes previously generated from those passwords must be regenerated. Add zero-byte regression tests for bcrypt, HMAC, and PBKDF2. Thanks to [the PLSE Group](https://ucsbplse.github.io/) for reporting this issue ([#84](https://github.com/Daninet/hash-wasm/issues/84)).

@@ -69,6 +69,10 @@ export async function WASMInterface(binary: IEmbeddedWasm, hashLength: number) {
 	let wasmInstance = null;
 	let memoryView: Uint8Array = null;
 	let initialized = false;
+	let hasInitialized = false;
+	let digested = false;
+	let lastInitParam: number = null;
+	let initMemory: Uint8Array = null;
 
 	if (typeof WebAssembly === "undefined") {
 		throw new Error("WebAssembly is not supported in this environment!");
@@ -133,6 +137,16 @@ export async function WASMInterface(binary: IEmbeddedWasm, hashLength: number) {
 	};
 
 	const init = (bits: number = null) => {
+		lastInitParam = bits;
+		hasInitialized = true;
+		digested = false;
+		// Algorithms such as CRC-64 and keyed BLAKE3 read their parameters from
+		// the WASM buffer. Keep a snapshot so a hasher can be restarted without
+		// requiring the caller to write those parameters again.
+		if (initMemory === null) {
+			initMemory = new Uint8Array(memoryView.length);
+		}
+		initMemory.set(memoryView);
 		initialized = true;
 		wasmInstance.exports.Hash_Init(bits);
 	};
@@ -149,7 +163,13 @@ export async function WASMInterface(binary: IEmbeddedWasm, hashLength: number) {
 
 	const update = (data: IDataType) => {
 		if (!initialized) {
-			throw new Error("update() called before init()");
+			if (!digested || !hasInitialized) {
+				throw new Error("update() called before init()");
+			}
+			memoryView.set(initMemory);
+			initialized = true;
+			digested = false;
+			wasmInstance.exports.Hash_Init(lastInitParam);
 		}
 		const Uint8Buffer = getUInt8Buffer(data);
 		updateUInt8Array(Uint8Buffer);
@@ -165,6 +185,7 @@ export async function WASMInterface(binary: IEmbeddedWasm, hashLength: number) {
 			throw new Error("digest() called before init()");
 		}
 		initialized = false;
+		digested = true;
 
 		wasmInstance.exports.Hash_Final(padding);
 

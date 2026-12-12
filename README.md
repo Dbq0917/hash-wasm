@@ -107,6 +107,59 @@ async function run() {
 run();
 ```
 
+### Parallel CRC-64 and chunk reconciliation
+
+CRC-64 values are concatenable: the CRC of `A || B` can be calculated from the
+CRC and byte length of each part, without keeping the original bytes. This makes
+it possible to hash independent file regions in worker threads and reconcile
+the results into exactly the same 16-character value as one sequential pass.
+
+```javascript
+import {
+  CRC64Reconciler,
+  crc64CombineParts,
+  crc64File,
+  openCRC64FileHasher,
+} from "hash-wasm";
+
+// Low-level: reconcile component values in message order.
+const crc = crc64CombineParts([
+  { crc: "daa1eb4d...", length: 64 * 1024 * 1024 },
+  { crc: "609c3245...", length: 64 * 1024 * 1024 },
+]);
+
+// Node.js: four persistent workers over disjoint file regions.
+const hasher = await openCRC64FileHasher({
+  workers: 4,
+  chunkSize: 8 * 1024 * 1024,
+});
+try {
+  const first = await hasher.hashFile("/data/settlement.bin");
+  const second = await hasher.hashFile("/data/settlement.bin");
+  console.log(first, second);
+} finally {
+  await hasher.close();
+}
+
+// One-shot convenience API.
+const full = await crc64File("/data/settlement.bin", { workers: 4 });
+```
+
+`crc64File()` streams the file in bounded buffers and never loads the whole file
+into memory. If worker threads are unavailable it falls back to a single
+streaming pass unless `fallbackToSequential: false` is set. The parallel value
+is only returned after it matches the same CRC-64 concatenation identity used by
+the sequential path.
+
+`CRC64Reconciler` / `crc64CombineParts()` accept chunk values in message order;
+they cannot repair a mismatched chunk set. If a component has a different
+polynomial, a wrong length, or chunks are out of order, the reconciled value
+will not match the full pass and callers should discard it.
+
+Hashers can also be reused directly after `digest()`: the next `update()` starts
+a fresh run with the same initialization parameters, so no extra `init()` call
+is needed.
+
 _\* See [String encoding pitfalls](#string-encoding-pitfalls)_
 
 _\*\* See [API reference](#api)_
@@ -434,6 +487,13 @@ blake2s(data: IDataType, bits?: number, key?: IDataType): Promise<string> // def
 blake3(data: IDataType, bits?: number, key?: IDataType): Promise<string> // default is 256 bits
 crc32(data: IDataType, polynomial?: number): Promise<string> // default polynomial is 0xedb88320, for CRC32C use 0x82f63b78
 crc64(data: IDataType, polynomial?: string): Promise<string> // default polynomial is 'c96c5795d7870f42' (ECMA)
+crc64Combine(left: string | bigint | Uint8Array, right: string | bigint | Uint8Array, rightLength: number, polynomial?: string): string
+crc64CombineParts(parts: Array<{ crc: string | bigint | Uint8Array; length: number }>, polynomial?: string): string
+crc64Reconcile(parts: Array<{ crc: string | bigint | Uint8Array; length: number }>, polynomial?: string): string
+crc64FromParts(parts: Array<{ crc: string | bigint | Uint8Array; length: number }>, polynomial?: string): string
+crc64Stream(chunks: Iterable<IDataType> | AsyncIterable<IDataType>, polynomial?: string): Promise<string>
+crc64File(path: string, options?: { workers?: number; chunkSize?: number; ioChunkSize?: number; polynomial?: string; fallbackToSequential?: boolean }): Promise<string>
+crc64FileSequential(path: string, options?: { ioChunkSize?: number; polynomial?: string }): Promise<string>
 keccak(data: IDataType, bits?: 224 | 256 | 384 | 512): Promise<string> // default is 512 bits
 md4(data: IDataType): Promise<string>
 md5(data: IDataType): Promise<string>
@@ -467,6 +527,8 @@ createBLAKE2s(bits?: number, key?: IDataType): Promise<IHasher> // default is 25
 createBLAKE3(bits?: number, key?: IDataType): Promise<IHasher> // default is 256 bits
 createCRC32(polynomial?: number): Promise<IHasher> // default polynomial is 0xedb88320, for CRC32C use 0x82f63b78
 createCRC64(polynomial?: number): Promise<IHasher> // default polynomial is 'c96c5795d7870f42' (ECMA)
+openCRC64FileHasher(options?: { workers?: number; chunkSize?: number; ioChunkSize?: number; polynomial?: string }): Promise<{ hashFile(path: string): Promise<string>; close(): Promise<void> }>
+new CRC64Reconciler(polynomial?: string) // .append(crc, length), .digest()
 createKeccak(bits?: 224 | 256 | 384 | 512): Promise<IHasher> // default is 512 bits
 createMD4(): Promise<IHasher>
 createMD5(): Promise<IHasher>
